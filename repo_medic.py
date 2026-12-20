@@ -11,6 +11,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).parent
+
+
+def safe_path(value):
+    """Only allow paths inside the project folder (blocks path traversal)."""
+    path = Path(value).resolve()
+    if not path.is_relative_to(ROOT.resolve()):
+        raise ValueError(f"Path must stay inside the project folder: {value}")
+    return str(path)
+
+
 SEVERITY_WEIGHT = {"BLOCKER": 50, "CRITICAL": 40, "MAJOR": 30, "MINOR": 20, "INFO": 10}
 
 EXPLANATIONS = [
@@ -122,6 +132,10 @@ def main():
     parser.add_argument("--loop", action="store_true", help="keep cycling (the 6-hour run)")
     parser.add_argument("--interval", type=int, default=900, help="seconds between cycles")
     args = parser.parse_args()
+    args.issues = safe_path(args.issues)
+    args.output = safe_path(args.output)
+    args.log = safe_path(args.log)
+    args.state = safe_path(args.state)
     state = load_state(args.state)
     if args.loop:
         while True:
