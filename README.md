@@ -12,6 +12,35 @@ timestamped log, and resume after a restart.
 3. **Ranker** — orders fixes by severity and effort.
 4. **Reporter** — writes `output/report.md` and appends to `logs/run.log`.
 
+## SonarQube Cloud setup
+
+Set `SONAR_TOKEN` in your environment to a SonarQube Cloud user token. The
+Scanner reads it only from that environment variable; do not put the token in
+source files or commit it. The default project settings for this repo are
+`SONAR_PROJECT_KEY=Redrex07_repo-medic` and `SONAR_ORG=redrex07`. Override them
+with environment variables if your SonarQube Cloud project uses different values.
+
+PowerShell:
+
+```powershell
+$env:SONAR_TOKEN = "your-token"
+$env:SONAR_PROJECT_KEY = "Redrex07_repo-medic"
+$env:SONAR_ORG = "redrex07"
+python repo_medic.py --once
+```
+
+Bash:
+
+```bash
+export SONAR_TOKEN="your-token"
+export SONAR_PROJECT_KEY="Redrex07_repo-medic"
+export SONAR_ORG="redrex07"
+python repo_medic.py --once
+```
+
+If the token is absent or the API request fails, Repo Medic logs the reason
+and uses the existing JSON issues file instead.
+
 ## Run it
 
 ```bash

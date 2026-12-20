@@ -5,10 +5,15 @@ or `python repo_medic.py --loop --interval 900` for the long unattended run.
 State is saved after every cycle, so a restart resumes instead of starting over.
 """
 import argparse
+import base64
 import json
+import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).parent
 
@@ -46,14 +51,60 @@ def now():
 
 
 class Scanner:
-    """Reads SonarQube issues from a JSON export (API hook goes here later)."""
+    """Reads SonarQube Cloud issues, falling back to a local JSON export."""
 
-    def __init__(self, issues_file):
+    API_URL = "https://sonarcloud.io/api/issues/search"
+    DEFAULT_PROJECT_KEY = "Redrex07_repo-medic"
+    DEFAULT_ORG = "redrex07"
+
+    def __init__(self, issues_file, token=None, project_key=None, org=None, timeout=20,
+                 on_fallback=None):
         self.issues_file = Path(issues_file)
+        self.token = token if token is not None else os.environ.get("SONAR_TOKEN")
+        self.project_key = project_key or os.environ.get("SONAR_PROJECT_KEY", self.DEFAULT_PROJECT_KEY)
+        self.org = org or os.environ.get("SONAR_ORG", self.DEFAULT_ORG)
+        self.timeout = timeout
+        self.on_fallback = on_fallback
 
-    def scan(self):
+    @staticmethod
+    def parse_response(data):
+        """Convert the SonarQube issues response into the report's issue shape."""
+        issues = data.get("issues", [])
+        return [{
+            "key": issue.get("key", ""),
+            "rule": issue.get("rule", ""),
+            "severity": issue.get("severity", "MINOR"),
+            "message": issue.get("message", ""),
+            "component": issue.get("component", "?"),
+            "line": issue.get("line", "?"),
+        } for issue in issues]
+
+    def _api_issues(self):
+        query = urlencode({"organization": self.org, "componentKeys": self.project_key,
+                           "ps": 500})
+        credentials = base64.b64encode(f"{self.token}:".encode("utf-8")).decode("ascii")
+        request = Request(f"{self.API_URL}?{query}", headers={
+            "Authorization": f"Basic {credentials}",
+            "Accept": "application/json",
+        })
+        with urlopen(request, timeout=self.timeout) as response:
+            return self.parse_response(json.loads(response.read().decode("utf-8")))
+
+    def _json_issues(self):
         data = json.loads(self.issues_file.read_text(encoding="utf-8"))
         return data.get("issues", data) if isinstance(data, dict) else data
+
+    def scan(self):
+        if self.token:
+            try:
+                return self._api_issues()
+            except (HTTPError, URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError) as exc:
+                reason = f"SonarQube Cloud API failed ({type(exc).__name__}: {exc}); using JSON fallback"
+        else:
+            reason = "SONAR_TOKEN is not set; using JSON fallback"
+        if self.on_fallback:
+            self.on_fallback(reason)
+        return self._json_issues()
 
 
 class Explainer:
@@ -108,8 +159,9 @@ def load_state(state_file):
 
 
 def run_cycle(args, state):
-    scanner, explainer, ranker = Scanner(args.issues), Explainer(), Ranker()
     reporter = Reporter(args.output, args.log)
+    scanner = Scanner(args.issues, on_fallback=reporter.log)
+    explainer, ranker = Explainer(), Ranker()
     state["cycle"] += 1
     state["started_at"] = state["started_at"] or now()
     reporter.log(f"cycle {state['cycle']} started (resumed state, started_at={state['started_at']})")

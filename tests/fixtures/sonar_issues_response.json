@@ -1,0 +1,13 @@
+{
+  "total": 1,
+  "issues": [
+    {
+      "key": "AY-example",
+      "rule": "python:S3649",
+      "severity": "CRITICAL",
+      "message": "SQL injection vulnerability",
+      "component": "Redrex07_repo-medic:app.py",
+      "line": 42
+    }
+  ]
+}
