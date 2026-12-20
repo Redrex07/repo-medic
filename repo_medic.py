@@ -152,15 +152,19 @@ class Reporter:
 
 
 def load_state(state_file):
-    path = Path(state_file)
+    path = Path(safe_path(state_file))
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
     return {"cycle": 0, "started_at": None, "last_cycle_at": None}
 
 
 def run_cycle(args, state):
-    reporter = Reporter(args.output, args.log)
-    scanner = Scanner(args.issues, on_fallback=reporter.log)
+    issues_file = safe_path(args.issues)
+    output_file = safe_path(args.output)
+    log_file = safe_path(args.log)
+    state_file = safe_path(args.state)
+    reporter = Reporter(output_file, log_file)
+    scanner = Scanner(issues_file, on_fallback=reporter.log)
     explainer, ranker = Explainer(), Ranker()
     state["cycle"] += 1
     state["started_at"] = state["started_at"] or now()
@@ -168,9 +172,9 @@ def run_cycle(args, state):
     ranked = ranker.rank(scanner.scan())
     reporter.write_report(ranked, explainer, state["cycle"])
     state["last_cycle_at"] = now()
-    Path(args.state).write_text(json.dumps(state, indent=2), encoding="utf-8")
+    Path(state_file).write_text(json.dumps(state, indent=2), encoding="utf-8")
     reporter.log(f"cycle {state['cycle']} done: {len(ranked)} issues, report written")
-    print(f"Cycle {state['cycle']} done: {len(ranked)} issues -> {args.output}")
+    print(f"Cycle {state['cycle']} done: {len(ranked)} issues -> {output_file}")
     return state
 
 

@@ -3,8 +3,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from repo_medic import Explainer, Ranker, Scanner  # noqa: E402
+from repo_medic import Explainer, Ranker, Scanner, load_state, run_cycle  # noqa: E402
 import json
+from types import SimpleNamespace
 
 
 class TestRepoMedic(unittest.TestCase):
@@ -22,6 +23,21 @@ class TestRepoMedic(unittest.TestCase):
         self.assertEqual(issues[0]["rule"], "python:S3649")
         self.assertEqual(issues[0]["component"], "Redrex07_repo-medic:app.py")
         self.assertEqual(issues[0]["line"], 42)
+
+    def test_load_state_rejects_path_outside_project(self):
+        with self.assertRaises(ValueError):
+            load_state(Path(__file__).parent.parent.parent / "outside-state.json")
+
+    def test_run_cycle_rejects_path_outside_project(self):
+        root = Path(__file__).parent.parent
+        args = SimpleNamespace(
+            issues=str(root / "data" / "sample_issues.json"),
+            output=str(root / "output" / "report.md"),
+            log=str(root / "logs" / "run.log"),
+            state=str(root.parent / "outside-state.json"),
+        )
+        with self.assertRaises(ValueError):
+            run_cycle(args, {"cycle": 0, "started_at": None, "last_cycle_at": None})
 
     def test_blocker_ranks_first(self):
         ranked = Ranker().rank(self.issues)
